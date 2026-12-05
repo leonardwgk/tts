@@ -1,10 +1,13 @@
-import { Swords } from 'lucide-react'
+import logo from '../assets/clash-of-isg.webp'
 
 export function Brand() {
   return (
     <div className="brand">
-      <div className="brand-icon"><Swords size={24} strokeWidth={1.8} aria-hidden="true" /></div>
-      <div><div className="brand-name">CLASH OF <span>ISG</span></div><div className="brand-caption">2026 <span>·</span> GRAND FINAL TTS</div></div>
+      <img className="brand-logo" src={logo} width={381} height={384} alt="Clash of ISG" />
+      <div className="brand-caption">
+        <span className="brand-year">2026</span>
+        Grand Final TTS
+      </div>
     </div>
   )
 }
