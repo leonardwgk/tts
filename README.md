@@ -16,9 +16,9 @@ npm run dev
 1. Buka [Panel Operator](http://localhost:5173/control) di Chrome, Edge, Firefox, atau Safari versi terbaru.
 2. Klik **Buka Layar Proyektor (Stage)**. Jika terbuka sebagai tab, pindahkan tab itu ke jendela baru, tarik ke monitor proyektor, lalu gunakan mode layar penuh browser. Anda juga bisa langsung membuka [Layar Panggung](http://localhost:5173/stage).
 3. Gunakan **browser dan profil yang sama** untuk kedua jendela. Gunakan alamat yang sama persis, termasuk host dan port. Pertahankan terminal dan panel operator dalam keadaan terbuka selama acara.
-4. Klik **Aktifkan audio** di panel operator, lalu uji **Ding!**. Arahkan keluaran audio komputer ke sistem suara ruangan. Setelah memuat ulang panel operator, aktifkan lagi audio agar bunyi hitung mundur bisa diputar.
+4. Klik **Aktifkan audio** di panel operator, lalu uji **Benar**. Arahkan keluaran audio komputer ke sistem suara ruangan. Setelah memuat ulang panel operator, aktifkan lagi audio agar bunyi hitung mundur bisa diputar.
 
-Koneksi internet dibutuhkan untuk mengunduh dependensi saat pemasangan. Selama pertandingan, server lokal menyajikan aplikasi, font, dan aset. Efek suara dihasilkan langsung oleh browser.
+Koneksi internet dibutuhkan untuk mengunduh dependensi saat pemasangan. Selama pertandingan, server lokal menyajikan aplikasi, font, dan aset. Audio bawaan dibuat oleh browser, dan file audio kustom diputar dari penyimpanan lokal.
 
 ## Kendali pertandingan
 
@@ -27,9 +27,17 @@ Koneksi internet dibutuhkan untuk mengunduh dependensi saat pemasangan. Selama p
 - **Hitung Mundur.** Pilih **10 dtk**, **60 dtk**, atau **20 mnt**, lalu klik **Mulai**. **Jeda** mempertahankan waktu tersisa. **Reset** mengembalikan waktu ke durasi awal. Bunyi detik mulai pada lima detik terakhir, diikuti nada saat waktu habis.
 - **Efek Suara.** **Picu TETOT!** menyalakan buzzer dan overlay panggung selama dua detik. **Fanfare Juara** menampilkan konfeti dan nama Kingdom di peringkat J1. Efek suara dan perubahan skor dikendalikan secara terpisah.
 
+## Ganti atau tambahkan audio
+
+1. Di panel operator, buka **Soundboard**. Klik **Ganti** di samping efek yang ingin diubah, lalu pilih file audio. Tombol putar menguji suara dari panel ini. Untuk mengembalikan efek bawaan, klik tombol pulihkan di samping file.
+2. Di **Suara tambahan**, isi **Nama tombol**, pilih file, lalu klik **Tambah suara**. Tombolnya muncul di bagian **Efek Suara** pada tab **Pertandingan**.
+3. Gunakan **Hentikan audio** untuk menghentikan suara yang sedang diputar. Memutar efek pertandingan lain menggantikan efek yang sedang diputar. Jika bunyi detik terakhir diganti, setiap detik memutar hingga 0,95 detik pertama file tersebut.
+
+Gunakan file audio yang didukung browser, seperti MP3 atau WAV, maksimal 15 MB dan 2 menit per file. File dan tombol disimpan di IndexedDB pada profil browser dan alamat aplikasi yang digunakan. Ekspor JSON paket soal hanya memuat soal dan tata letaknya. Siapkan file audio di komputer yang akan dipakai saat acara.
+
 ## Siapkan paket soal sendiri
 
-1. Buka **Setup & Editor** dan isi nama paket. Masukkan 1–24 soal. Setiap jawaban harus unik dan berupa satu kata A–Z dengan maksimal 24 huruf. Isi petunjuk dan, jika diperlukan, penjelasan yang akan tampil setelah jawaban dibuka.
+1. Buka **Paket Soal** dan isi nama paket. Masukkan 1–24 soal. Setiap jawaban harus unik dan berupa satu kata A–Z dengan maksimal 24 huruf. Isi petunjuk dan, jika diperlukan, penjelasan yang akan tampil setelah jawaban dibuka.
 2. Klik **Buat Ulang Tata Letak** untuk menghasilkan kisi dan memeriksa pratinjau. Klik lagi untuk mencoba susunan lain. Jika beberapa kata tidak bisa dipertemukan secara legal dalam hasil generator, kata-kata itu muncul di kelompok terpisah.
 3. Klik **Terapkan ke Panggung** untuk mengganti paket aktif. **Ekspor JSON** menyimpan paket yang sedang dipratinjau, termasuk seed untuk mengembalikan susunannya. **Impor JSON** menerapkan file paket yang dipilih. Saat soal sedang disorot atau sudah ada jawaban terbuka, penggantian paket meminta konfirmasi.
 
@@ -43,6 +51,13 @@ npm run preview
 ```
 
 Buka [panel operator hasil build](http://localhost:4173/control) dan [layar panggung hasil build](http://localhost:4173/stage). Untuk hosting statis, sajikan folder `dist/` dan arahkan permintaan `/stage` serta `/control` ke `index.html`.
+
+Untuk menjalankan pengujian browser otomatis:
+
+```sh
+npx playwright install chromium
+npm test
+```
 
 Lakukan gladi bersih sebelum acara. Buka kedua jendela, sorot dan buka satu soal, cek perubahan skor, jalankan timer 10 detik, dan uji TETOT serta fanfare. Muat ulang kedua halaman untuk memastikan progres pulih.
 

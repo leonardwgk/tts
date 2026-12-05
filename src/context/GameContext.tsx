@@ -5,7 +5,7 @@ import { defaultPuzzle } from '../data/defaultPuzzle'
 import { emptyScores } from '../data/kingdoms'
 import type { BroadcastMessage, GameState, Timer } from '../types/game'
 import { generateCrossword } from '../utils/crosswordGenerator'
-import { playSound } from '../utils/soundEngine'
+import { decodeGameSnapshot } from '../utils/gameSnapshot'
 
 const key = 'clash-isg-2026-game-v1'
 const channelName = 'clash-isg-2026-broadcast-v1'
@@ -29,25 +29,15 @@ function readSnapshot() {
   }
 }
 
-function decodeSnapshot(raw: string | null): GameState | undefined {
-  try {
-    if (!raw) return undefined
-    const state = JSON.parse(raw) as GameState
-    if (state.version === 1 && state.puzzle?.clues?.length && state.scores && state.revealed && state.timer) return state
-  } catch {
-    // The app can still run in memory when browser storage is unavailable.
-  }
-}
-
 const GameContext = createContext<{
   state: GameState
   update: (apply: Update) => void
   storageAvailable: boolean
 } | null>(null)
 
-export function GameProvider({ children }: { children: ReactNode }) {
+export function GameProvider({ children, isOperator }: { children: ReactNode; isOperator: boolean }) {
   const [initialSnapshot] = useState(readSnapshot)
-  const [state, setState] = useState(() => decodeSnapshot(initialSnapshot) ?? freshState())
+  const [state, setState] = useState(() => decodeGameSnapshot(initialSnapshot) ?? freshState())
   const [storageAvailable, setStorageAvailable] = useState(true)
   const latest = useRef(state)
   const latestSnapshot = useRef(initialSnapshot)
@@ -64,7 +54,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     function sync(raw: string | null, persisted: boolean) {
       if (!raw || raw === latestSnapshot.current) return
-      const incoming = decodeSnapshot(raw)
+      const incoming = decodeGameSnapshot(raw)
       if (incoming) flushSync(() => accept(incoming, raw, persisted))
     }
 
@@ -74,9 +64,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
 
     window.addEventListener('storage', onStorage)
-    if (typeof BroadcastChannel !== 'undefined') {
-      channel.current = new BroadcastChannel(channelName)
+    try {
+      if (typeof BroadcastChannel !== 'undefined') channel.current = new BroadcastChannel(channelName)
+    } catch {
+      // The storage event still synchronizes same-origin windows.
+    }
+    if (channel.current) {
       channel.current.onmessage = (event: MessageEvent<BroadcastMessage>) => {
+        if (event.data?.type === 'request-state' && isOperator && latestSnapshot.current) {
+          channel.current?.postMessage({
+            type: 'game-state', snapshot: latestSnapshot.current, persisted: !inMemory.current,
+          } satisfies BroadcastMessage)
+        }
         if (event.data?.type === 'game-state') {
           const { snapshot, persisted } = event.data
           const saved = persisted ? readSnapshot() : null
@@ -85,8 +84,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
     }
     const raw = readSnapshot()
-    const saved = decodeSnapshot(raw)
+    const saved = decodeGameSnapshot(raw)
     if (raw && saved && raw !== latestSnapshot.current) accept(saved, raw, true)
+    if (!saved && !isOperator) channel.current?.postMessage({ type: 'request-state' } satisfies BroadcastMessage)
     try {
       const probe = key + '-probe'
       localStorage.setItem(probe, '1')
@@ -100,11 +100,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       channel.current?.close()
       channel.current = null
     }
-  }, [accept])
+  }, [accept, isOperator])
 
   const update = useCallback((apply: Update) => {
-    const saved = inMemory.current ? undefined : decodeSnapshot(readSnapshot())
-    const next = apply(saved ?? latest.current)
+    const saved = inMemory.current ? undefined : decodeGameSnapshot(readSnapshot())
+    const previous = saved ?? latest.current
+    const next = apply(previous)
+    if (next === previous) return
     const snapshot = JSON.stringify(next)
     let persisted = true
     try {
@@ -127,33 +129,43 @@ export function useGame() {
 }
 
 export function remainingTime(timer: Timer) {
-  return timer.endAt === null ? timer.remainingMs : Math.max(0, timer.endAt - Date.now())
+  return timer.endAt === null ? timer.remainingMs : Math.max(0, Math.min(timer.durationMs, timer.endAt - Date.now()))
 }
 
-export function useCountdown(timer: Timer, withSound = false) {
+export function useCountdown(timer: Timer, notify?: (sound: 'tick' | 'timeup') => void) {
+  const notifyRef = useRef(notify)
+  useEffect(() => { notifyRef.current = notify }, [notify])
   const [seconds, setSeconds] = useState(() => Math.ceil(remainingTime(timer) / 1000))
   const current = useRef<{ endAt: number | null; seconds: number }>({ endAt: null, seconds: 0 })
 
   useEffect(() => {
     let timeout: number | undefined
     function tick() {
+      window.clearTimeout(timeout)
       const remaining = remainingTime(timer)
       const nextSeconds = Math.ceil(remaining / 1000)
       const previous = current.current
-      if (withSound && timer.endAt !== null && previous.endAt === timer.endAt && previous.seconds !== nextSeconds) {
-        if (nextSeconds === 0) playSound('timeup')
-        else if (nextSeconds <= 5) playSound('tick')
+      if (timer.endAt !== null && previous.endAt === timer.endAt && previous.seconds !== nextSeconds) {
+        if (nextSeconds === 0) notifyRef.current?.('timeup')
+        else if (nextSeconds <= 5) notifyRef.current?.('tick')
       }
       current.current = { endAt: timer.endAt, seconds: nextSeconds }
       setSeconds(nextSeconds)
       if (timer.endAt !== null && remaining > 0) {
-        timeout = window.setTimeout(tick, remaining % 1000 + 6)
+        const untilBoundary = timer.endAt - Date.now() - (nextSeconds - 1) * 1000
+        timeout = window.setTimeout(tick, Math.min(1000, Math.max(6, untilBoundary + 6)))
       }
     }
 
     tick()
-    return () => window.clearTimeout(timeout)
-  }, [timer.endAt, timer.remainingMs, withSound])
+    document.addEventListener('visibilitychange', tick)
+    window.addEventListener('pageshow', tick)
+    return () => {
+      window.clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', tick)
+      window.removeEventListener('pageshow', tick)
+    }
+  }, [timer.endAt, timer.remainingMs])
 
   return seconds * 1000
 }

@@ -1,17 +1,21 @@
 import {
-  AudioLines, CircleAlert, Clock3, CornerDownLeft, ExternalLink, Eye, EyeOff, Grid2X2, ListOrdered,
-  Monitor, Pause, Play, Radio, RotateCcw, Shield, Sparkles, Target, Trophy, Volume2, X, Zap,
+  AudioLines, CircleAlert, CornerDownLeft, ExternalLink, Eye, EyeOff,
+  Monitor, Pause, Play, RotateCcw, Shield, Square, Target, Volume2, X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { Brand } from '../components/Brand'
 import { PuzzleEditor } from '../components/PuzzleEditor'
+import { SoundSettings } from '../components/SoundSettings'
 import { remainingTime, useCountdown, useGame } from '../context/GameContext'
 import { emptyScores, kingdoms, rankedKingdoms } from '../data/kingdoms'
+import { useSoundboard } from '../hooks/useSoundboard'
 import type { Clue, Direction, KingdomId, Sound } from '../types/game'
 import { directionLabel } from '../utils/crosswordGenerator'
 import { formatPoints, formatTimer } from '../utils/format'
-import { playSound, unlockAudio } from '../utils/soundEngine'
+import { playEffect, playTimerSound, stopEffects, stopTimerSound, unlockAudio } from '../utils/soundEngine'
+import { isCustomSound } from '../utils/soundLibrary'
+import type { SoundFile } from '../utils/soundLibrary'
 
 const presets = [
   { seconds: 10, label: '10 dtk', title: 'Rebutan' },
@@ -60,23 +64,37 @@ function ScoreCard({ kingdom, score, rank, adjust }: {
 
 export function ControlView() {
   const { state, update, storageAvailable } = useGame()
-  const [tab, setTab] = useState<'live' | 'editor'>('live')
-  const [direction, setDirection] = useState<Direction>('across')
+  const [tab, setTab] = useState<'live' | 'editor' | 'sound'>('live')
+  const [selectedDirection, setDirection] = useState<Direction>('across')
   const [audio, setAudio] = useState<'ready' | 'error' | 'idle'>('idle')
   const [popupBlocked, setPopupBlocked] = useState(false)
-  const remaining = useCountdown(state.timer, true)
+  const library = useSoundboard()
+  const direction = state.puzzle.clues.some(clue => clue.direction === selectedDirection) ? selectedDirection : state.puzzle.clues[0].direction
+  const remaining = useCountdown(state.timer, sound => {
+    void playTimerSound(sound, library.sounds.find(item => item.id === sound)?.audio)
+  })
   const running = state.timer.endAt !== null && remaining > 0
   const sorted = rankedKingdoms(state.scores)
   const solved = state.puzzle.clues.filter(({ id }) => state.revealed[id] !== undefined).length
+  useEffect(() => stopTimerSound, [state.timer.endAt])
 
-  async function enableAudio(sound?: Sound) {
-    const ready = await unlockAudio()
-    setAudio(ready ? 'ready' : 'error')
-    if (ready && sound) playSound(sound)
+  async function enableAudio() {
+    setAudio(await unlockAudio() ? 'ready' : 'error')
+  }
+
+  async function preview(sound?: Sound, file?: SoundFile) {
+    const played = await playEffect(sound, file?.audio)
+    setAudio(played ? 'ready' : 'error')
+    return played
+  }
+
+  function stopAudio() {
+    stopEffects()
+    stopTimerSound()
   }
 
   function soundEffect(sound: Sound) {
-    void enableAudio(sound)
+    void preview(sound, library.sounds.find(item => item.id === sound))
     if (sound === 'tetot' || sound === 'victory') {
       update(previous => ({
         ...previous,
@@ -114,7 +132,7 @@ export function ControlView() {
   }
 
   function toggleAnswer(clue: Clue) {
-    if (state.revealed[clue.id] === undefined) void enableAudio('ding')
+    if (state.revealed[clue.id] === undefined) soundEffect('ding')
     update(previous => {
       const revealed = { ...previous.revealed }
       if (revealed[clue.id] === undefined) {
@@ -138,24 +156,22 @@ export function ControlView() {
       </header>
       <main className="control-main">
         <div className="control-title">
-          <div><p className="eyebrow"><Radio size={13} /> PANEL OPERATOR</p><h1>Ruang Kendali</h1></div>
-          <div className="active-puzzle"><Grid2X2 size={16} /><span>Paket aktif <strong>{state.puzzle.source.title}</strong></span></div>
+          <h1>Ruang Kendali</h1>
+          <div className="active-puzzle"><span>Paket aktif <strong>{state.puzzle.source.title}</strong></span></div>
         </div>
         {popupBlocked && <p className="inline-alert" role="alert"><CircleAlert size={17} /> Browser memblokir jendela baru. <a href="/stage" target="_blank" rel="noreferrer">Buka layar proyektor</a></p>}
         {!storageAvailable && <p className="inline-alert" role="alert"><CircleAlert size={17} /> Penyimpanan browser tidak tersedia. Progres dapat hilang saat halaman dimuat ulang.</p>}
         <nav className="control-tabs" aria-label="Panel operator">
-          <button type="button" aria-pressed={tab === 'live'} onClick={() => setTab('live')}><Radio size={17} /> Pertandingan</button>
-          <button type="button" aria-pressed={tab === 'editor'} onClick={() => setTab('editor')}><Grid2X2 size={17} /> Setup &amp; Editor</button>
+          <button type="button" aria-pressed={tab === 'live'} onClick={() => setTab('live')}>Pertandingan</button>
+          <button type="button" aria-pressed={tab === 'editor'} onClick={() => setTab('editor')}>Paket Soal</button>
+          <button type="button" aria-pressed={tab === 'sound'} onClick={() => setTab('sound')}>Soundboard</button>
         </nav>
         {tab === 'live' && (
           <div className="control-grid">
             <div className="control-primary">
               <section className="panel score-panel" aria-labelledby="score-title">
                 <div className="panel-heading">
-                  <div className="heading-with-icon">
-                    <span className="heading-icon"><Trophy size={19} /></span>
-                    <div><h2 id="score-title">Skor Kingdom</h2><p>Poin dan peringkat langsung tampil di panggung.</p></div>
-                  </div>
+                  <h2 id="score-title">Skor Kingdom</h2>
                   <button className="button secondary" type="button" onClick={() => {
                     if (window.confirm('Reset skor seluruh Kingdom menjadi 0?')) update(previous => ({ ...previous, scores: emptyScores() }))
                   }}><RotateCcw size={16} /> Reset Skor</button>
@@ -168,15 +184,13 @@ export function ControlView() {
 
               <section className="panel clue-panel" aria-labelledby="clues-title">
                 <div className="panel-heading">
-                  <div className="heading-with-icon">
-                    <span className="heading-icon"><ListOrdered size={20} /></span>
-                    <div><h2 id="clues-title">Kendali Soal</h2><p>Sorot petunjuk, lalu buka jawaban di panggung.</p></div>
-                  </div>
+                  <h2 id="clues-title">Kendali Soal</h2>
                   <span className="clue-progress"><strong>{solved}/{state.puzzle.clues.length}</strong> terjawab</span>
                 </div>
                 <div className="direction-tabs" aria-label="Arah soal">
                   {directions.map(item => (
-                    <button key={item} type="button" aria-pressed={item === direction} onClick={() => setDirection(item)}>
+                    <button key={item} type="button" aria-pressed={item === direction} disabled={!state.puzzle.clues.some(clue => clue.direction === item)}
+                      onClick={() => setDirection(item)}>
                       {directionLabel[item]} <span>{state.puzzle.clues.filter(clue => clue.direction === item).length}</span>
                     </button>
                   ))}
@@ -202,16 +216,13 @@ export function ControlView() {
                       </article>
                     )
                   })}
-                  {!state.puzzle.clues.some(item => item.direction === direction) && <p className="empty-clues">Belum ada soal {directionLabel[direction].toLowerCase()} di paket ini.</p>}
                 </div>
               </section>
             </div>
 
             <aside className="control-sidebar">
               <section className="panel control-timer" aria-labelledby="control-time">
-                <div className="heading-with-icon">
-                  <span className="heading-icon"><Clock3 size={18} /></span><h2 id="control-time">Hitung Mundur</h2>
-                </div>
+                <h2 id="control-time">Hitung Mundur</h2>
                 <div className={`control-time${remaining <= 5000 && running ? ' control-time-urgent' : ''}`} role="timer">{formatTimer(remaining)}</div>
                 <div className="timer-presets">
                   {presets.map(preset => (
@@ -226,14 +237,20 @@ export function ControlView() {
               </section>
 
               <section className="panel sound-panel" aria-labelledby="sound-title">
-                <div className="heading-with-icon">
-                  <span className="heading-icon"><AudioLines size={19} /></span><h2 id="sound-title">Efek Suara</h2>
+                <div className="sound-heading">
+                  <h2 id="sound-title">Efek Suara</h2>
+                  <button type="button" className="icon-button" aria-label="Hentikan audio" onClick={stopAudio}><Square size={13} /></button>
                 </div>
                 <div className="sound-grid">
-                  <button className="button sound-positive" type="button" onClick={() => soundEffect('ding')}><Volume2 size={17} /> Ding! <span>(Benar)</span></button>
+                  <button className="button secondary" type="button" onClick={() => soundEffect('ding')}>Benar</button>
                   <button className="button sound-wrong" type="button" onClick={() => soundEffect('tetot')}><X size={18} /> Picu TETOT!</button>
-                  <button className="button secondary" type="button" onClick={() => soundEffect('drumroll')}><Zap size={16} /> Tabuh Dramatis</button>
-                  <button className="button sound-victory" type="button" onClick={() => soundEffect('victory')}><Sparkles size={16} /> Fanfare Juara</button>
+                  <button className="button secondary" type="button" onClick={() => soundEffect('drumroll')}>Tabuh dramatis</button>
+                  <button className="button secondary" type="button" onClick={() => soundEffect('victory')}>Fanfare Juara</button>
+                  {library.sounds.filter(isCustomSound).map(sound => (
+                    <button className="button secondary custom-sound-button" type="button" key={sound.id} onClick={() => void preview(undefined, sound)}>
+                      <AudioLines size={15} /> {sound.label}
+                    </button>
+                  ))}
                 </div>
                 {audio !== 'ready' && <button className="audio-unlock" type="button" onClick={() => void enableAudio()}><Volume2 size={14} /> {audio === 'error' ? 'Coba aktifkan audio lagi' : 'Aktifkan audio'}</button>}
               </section>
@@ -246,6 +263,9 @@ export function ControlView() {
               setDirection(puzzle.clues.some(clue => clue.direction === 'across') ? 'across' : 'down')
               update(previous => ({ ...previous, puzzle, active: null, revealed: {}, cue: null }))
             }} />
+        </div>
+        <div hidden={tab !== 'sound'}>
+          <SoundSettings {...library} preview={preview} stop={stopAudio} />
         </div>
       </main>
     </div>

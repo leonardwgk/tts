@@ -1,5 +1,5 @@
 import confetti from 'canvas-confetti'
-import { Check, Clock3, Grid2X2, ListOrdered, Swords, Trophy, X } from 'lucide-react'
+import { Check, Clock3, ListOrdered, Trophy, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Brand } from '../components/Brand'
 import { CrosswordGrid } from '../components/CrosswordGrid'
@@ -16,13 +16,17 @@ const cueDuration = { tetot: 2000, victory: 5200 }
 function StageOverlay({ cue }: { cue: StageCue | null }) {
   const [dismissed, setDismissed] = useState<string | null>(null)
 
+  const id = cue?.id
+  const kind = cue?.kind
+  const at = cue?.at
+
   useEffect(() => {
-    if (!cue) return
-    const remaining = cue.at + cueDuration[cue.kind] - Date.now()
+    if (!id || !kind || at === undefined) return
+    const remaining = at + cueDuration[kind] - Date.now()
     if (remaining <= 0) return
-    const dismissal = window.setTimeout(() => setDismissed(cue.id), remaining)
+    const dismissal = window.setTimeout(() => setDismissed(id), remaining)
     let secondBurst: number | undefined
-    if (cue.kind === 'victory' && remaining > 4000) {
+    if (kind === 'victory' && remaining > 4000) {
       const colors = ['#f59e0b', '#fef3c7', '#fbbf24', '#a78bfa', '#38bdf8']
       void confetti({ particleCount: 95, spread: 100, origin: { x: 0.25, y: 0.62 }, angle: 65, colors, zIndex: 40, disableForReducedMotion: true })
       secondBurst = window.setTimeout(() => {
@@ -32,8 +36,9 @@ function StageOverlay({ cue }: { cue: StageCue | null }) {
     return () => {
       window.clearTimeout(dismissal)
       window.clearTimeout(secondBurst)
+      if (kind === 'victory') confetti.reset()
     }
-  }, [cue?.id])
+  }, [id, kind, at])
 
   if (!cue || cue.id === dismissed || cue.at + cueDuration[cue.kind] <= Date.now()) return null
 
@@ -55,20 +60,14 @@ export function StageView() {
   const clue = puzzle.clues.find(({ id }) => id === active)
   const solved = puzzle.clues.filter(({ id }) => revealed[id] !== undefined).length
   const activeSolved = clue && revealed[clue.id] !== undefined
-  const urgent = time <= 5000 && (timer.endAt !== null || time > 0)
+  const urgent = timer.endAt !== null && time <= 5000
 
   return (
     <main className="stage">
       <section className="stage-board" aria-labelledby="board-title">
         <header className="stage-board-header">
-          <div className="stage-board-title">
-            <div className="stage-grid-icon"><Grid2X2 size={22} aria-hidden="true" /></div>
-            <div><p className="eyebrow">TEKA-TEKI SILANG</p><h1 id="board-title">{puzzle.source.title}</h1></div>
-          </div>
-          <div className="board-progress" aria-label={`${solved} dari ${puzzle.clues.length} soal terjawab`}>
-            <span><strong>{solved}</strong> / {puzzle.clues.length} terjawab</span>
-            <progress aria-label="Soal terjawab" max={puzzle.clues.length} value={solved} />
-          </div>
+          <h1 id="board-title">{puzzle.source.title}</h1>
+          <p className="board-progress"><strong>{solved}</strong> / {puzzle.clues.length} terjawab</p>
         </header>
 
         <div className="stage-grid-frame">
@@ -86,10 +85,7 @@ export function StageView() {
               </div>
             </>
           ) : (
-            <>
-              <div className="clue-banner-number idle-icon"><Swords size={24} aria-hidden="true" /></div>
-              <div className="clue-banner-copy"><div className="eyebrow">SOAL AKTIF</div><p>Menunggu soal dari operator</p></div>
-            </>
+            <div className="clue-banner-copy"><p>Menunggu soal</p></div>
           )}
         </div>
       </section>

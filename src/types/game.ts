@@ -40,7 +40,7 @@ export type Timer = {
   endAt: number | null
 }
 
-export type Sound = 'ding' | 'tetot' | 'drumroll' | 'victory'
+export type Sound = 'ding' | 'tetot' | 'drumroll' | 'victory' | 'tick' | 'timeup'
 export type StageCue = { id: string; kind: 'tetot' | 'victory'; at: number; winner?: KingdomId }
 
 export type GameState = {
@@ -53,4 +53,6 @@ export type GameState = {
   cue: StageCue | null
 }
 
-export type BroadcastMessage = { type: 'game-state'; snapshot: string; persisted: boolean }
+export type BroadcastMessage =
+  | { type: 'game-state'; snapshot: string; persisted: boolean }
+  | { type: 'request-state' }
