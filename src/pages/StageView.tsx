@@ -44,7 +44,7 @@ function StageOverlay({ cue }: { cue: StageCue | null }) {
 
   return cue.kind === 'tetot' ? (
     <div className="stage-overlay tetot-overlay" role="alert" key={cue.id}>
-      <div className="stage-overlay-content"><X size={100} strokeWidth={2.7} aria-hidden="true" /><strong>TETOT!</strong></div>
+      <div className="stage-overlay-content"><X size={100} strokeWidth={2.7} aria-hidden="true" /><strong>SALAH!</strong></div>
     </div>
   ) : (
     <div className="stage-overlay victory-overlay" role="status" key={cue.id}>

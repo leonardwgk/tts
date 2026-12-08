@@ -5,7 +5,7 @@ import { StageView } from './pages/StageView'
 import './styles.css'
 
 const isControl = window.location.pathname.replace(/\/$/, '') === '/control'
-document.title = isControl ? 'Panel Operator — Clash of ISG 2026' : 'Layar Panggung — Clash of ISG 2026'
+document.title = isControl ? 'OPERATOR - Clash of ISG 2026' : 'Teka-Teki Silang - Clash of ISG 2026'
 
 createRoot(document.getElementById('root')!).render(
   <GameProvider isOperator={isControl}>{isControl ? <ControlView /> : <StageView />}</GameProvider>,
